@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>SHSAT Mission: Adaptive Lab Escape</title>
+
+<style>
+body{
+margin:0;
+font-family:Arial, sans-serif;
+background:radial-gradient(circle,#001f4d,#000814);
+color:white;
+overflow:hidden;
+}
+
+#game{
+width:800px;
+margin:30px auto;
+text-align:center;
+}
+
+h1{
+font-size:32px;
+margin-bottom:10px;
+}
+
+#levelTitle{
+font-size:18px;
+margin-bottom:10px;
+}
+
+#xpBarContainer{
+width:100%;
+background:#111;
+height:20px;
+border-radius:10px;
+margin-bottom:15px;
+}
+
+#xpBar{
+height:100%;
+width:0%;
+background:linear-gradient(90deg,#00ff99,#00ccff);
+border-radius:10px;
+transition:width .3s;
+}
+
+#card{
+background:white;
+color:#1f2d3d;
+padding:25px;
+border-radius:12px;
+min-height:180px;
+}
+
+.choice{
+background:#e8f1ff;
+padding:12px;
+margin:10px 0;
+border-radius:6px;
+cursor:pointer;
+transition:.2s;
+}
+
+.choice:hover{
+background:#cce0ff;
+transform:scale(1.02);
+}
+
+.correct{
+background:#c8f7c5 !important;
+}
+
+.incorrect{
+background:#ffcccc !important;
+}
+
+#stats{
+margin-top:15px;
+font-size:14px;
+}
+
+#message{
+margin-top:10px;
+font-size:16px;
+}
+</style>
+</head>
+<body>
+
+<div id="game">
+
+<h1>🧪 SHSAT Mission: Lab Escape</h1>
+<div id="levelTitle">Level 1 – Main Idea Vault</div>
+
+<div id="xpBarContainer">
+<div id="xpBar"></div>
+</div>
+
+<div id="card">
+<p id="questionText"></p>
+<div id="choices"></div>
+</div>
+
+<div id="stats">
+XP: <span id="xp">0</span> |
+Streak: <span id="streak">0</span> |
+Ability (θ): <span id="thetaDisplay">0.00</span>
+</div>
+
+<div id="message"></div>
+
+</div>
+
+<script>
+
+// ================== ADAPTIVE MODEL ==================
+
+let theta = 0;
+let xp = 0;
+let streak = 0;
+let level = 1;
+let questionsAnswered = 0;
+
+function logistic(theta,a,b){
+return 1/(1+Math.exp(-a*(theta-b)));
+}
+
+function updateTheta(response,a,b){
+let p = logistic(theta,a,b);
+let gradient = a*(response-p);
+theta += .4 * gradient;
+}
+
+// ================== GAME LOGIC ==================
+
+const skills = ["Main Idea","Evidence","Trap","Purpose"];
+const topics = ["technology","climate change","school lunch","sleep","community parks"];
+
+function generateQuestion(){
+
+let skill = skills[level-1];
+let topic = topics[Math.floor(Math.random()*topics.length)];
+
+let difficulty = theta;
+
+let a = 1.5;
+let b = difficulty;
+
+let question = "";
+let correct = "";
+let distractors = [];
+
+if(skill==="Main Idea"){
+question=`The passage discusses ${topic}. What is the main idea?`;
+correct=`${topic} has multiple effects on people.`;
+distractors=[
+`${topic} is always bad.`,
+`${topic} never matters.`,
+`${topic} is confusing.`
+];
+}
+
+if(skill==="Evidence"){
+question=`Which detail best supports the claim about ${topic}?`;
+correct=`A study showing measurable results about ${topic}.`;
+distractors=[
+`An opinion about ${topic}.`,
+`A vague statement.`,
+`A general comment.`
+];
+}
+
+if(skill==="Trap"){
+question=`Which answer contains extreme language about ${topic}?`;
+correct=`${topic} always solves every problem.`;
+distractors=[
+`${topic} sometimes helps.`,
+`${topic} may improve situations.`,
+`${topic} often supports growth.`
+];
+}
+
+if(skill==="Purpose"){
+question=`Why does the author write about ${topic}?`;
+correct=`To inform readers about ${topic}.`;
+distractors=[
+`To confuse readers.`,
+`To entertain with fiction.`,
+`To criticize unrelated issues.`
+];
+}
+
+let answers=[correct,...distractors];
+answers.sort(()=>Math.random()-.5);
+
+return{
+question,
+choices:answers,
+correct:answers.indexOf(correct),
+a,
+b
+};
+
+}
+
+function loadQuestion(){
+
+let q = generateQuestion();
+currentQ = q;
+
+document.getElementById("questionText").innerText=q.question;
+
+let choicesDiv=document.getElementById("choices");
+choicesDiv.innerHTML="";
+
+q.choices.forEach((choice,index)=>{
+
+let div=document.createElement("div");
+div.className="choice";
+div.innerText=choice;
+
+div.onclick=function(){
+
+if(div.classList.contains("correct")||div.classList.contains("incorrect")) return;
+
+let correct = (index===q.correct)?1:0;
+
+if(correct){
+div.classList.add("correct");
+xp+=10;
+streak++;
+updateMessage("✅ Great job! You defeated the trap bot!");
+}else{
+div.classList.add("incorrect");
+streak=0;
+updateMessage("❌ That trap got you! Try again!");
+}
+
+updateTheta(correct,q.a,q.b);
+
+questionsAnswered++;
+updateXPBar();
+updateStats();
+
+if(questionsAnswered % 5 === 0){
+levelUp();
+}
+
+setTimeout(loadQuestion,1200);
+
+};
+
+choicesDiv.appendChild(div);
+
+});
+}
+
+function levelUp(){
+if(level<4){
+level++;
+document.getElementById("levelTitle").innerText=
+"Level "+level+" – "+skills[level-1]+" Challenge";
+updateMessage("🚀 Level Up! New challenge unlocked!");
+}
+}
+
+function updateXPBar(){
+let percent = (questionsAnswered % 5)/5 *100;
+document.getElementById("xpBar").style.width=percent+"%";
+}
+
+function updateStats(){
+document.getElementById("xp").innerText=xp;
+document.getElementById("streak").innerText=streak;
+document.getElementById("thetaDisplay").innerText=theta.toFixed(2);
+}
+
+function updateMessage(msg){
+document.getElementById("message").innerText=msg;
+}
+
+loadQuestion();
+
+</script>
+</body>
+</html>
